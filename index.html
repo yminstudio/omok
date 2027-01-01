@@ -106,7 +106,7 @@ var Omok = (function () {
   const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const S = { sound: true, wins: [0, 0, 0], moves: [] };
   const bd = new Array(A).fill(0);
-  let line = null, size = 320, wood = null, ghost = -1, finger = null, keyAt = 112, keys = false, popAt = -1e9, downAt = 0, frame = 0, armed = null;
+  let line = null, size = 320, wood = null, sprites = [], ghost = -1, finger = null, keyAt = 112, keys = false, popAt = -1e9, downAt = 0, frame = 0, armed = null;
 
   const turn = () => S.moves.length % 2 + 1;
   const full = () => S.moves.length === A;
@@ -129,12 +129,12 @@ var Omok = (function () {
     $("main").className = p.kind; root.fontSize = p.f + "px";
     root.setProperty("--s", p.s + "px"); root.setProperty("--pad", p.pad + "px"); root.setProperty("--gap", p.gap + "px");
     size = p.s;
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     wood = document.createElement("canvas");
     wood.width = wood.height = cv.width = cv.height = Math.round(size * dpr);
     const k = cv.width / size, g = wood.getContext("2d");
     cx.setTransform(k, 0, 0, k, 0, 0); g.setTransform(k, 0, 0, k, 0, 0);
-    paintWood(g); draw();
+    paintWood(g); paintStones(); draw();
   }
   function paintWood(g) {
     const c = cell(), o = c * EDGE, end = o + c * (N - 1), base = g.createLinearGradient(0, 0, size, size);
@@ -152,36 +152,70 @@ var Omok = (function () {
     [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]].forEach(s => { g.beginPath(); g.arc(o + s[1] * c, o + s[0] * c, c * 0.1, 0, 7); g.fill(); });
   }
   const px = i => cell() * (EDGE + i % N), py = i => cell() * (EDGE + Math.floor(i / N));
+  function paintStones() {              // 돌은 한 번만 그려 두고 찍어 쓴다
+    sprites = [1, 2].map(p => {
+      const v = document.createElement("canvas"), n = v.width = v.height = Math.max(8, Math.ceil(cell() * 1.5 * cv.width / size)), g = v.getContext("2d"), r = n / 2 - 1;
+      const f = g.createRadialGradient(n / 2 - r * 0.35, n / 2 - r * 0.42, r * 0.05, n / 2, n / 2, r);
+      (p === 1 ? [[0, "#8d8882"], [0.35, "#35322f"], [1, "#0f0d0c"]] : [[0, "#fff"], [0.55, "#f5f0e7"], [1, "#c2b8a8"]]).forEach(q => f.addColorStop(q[0], q[1]));
+      g.fillStyle = f; g.beginPath(); g.arc(n / 2, n / 2, r, 0, 7); g.fill();
+      return v;
+    });
+  }
   function stone(i, p, scale, alpha, hop) {
     const r = cell() * 0.46 * scale, x = px(i), y = py(i) - hop;
     cx.globalAlpha = alpha;
     cx.fillStyle = "rgba(40,20,4,.38)"; cx.beginPath(); cx.arc(x + r * 0.1, y + r * 0.17 + hop, r, 0, 7); cx.fill();
-    const g = cx.createRadialGradient(x - r * 0.35, y - r * 0.42, r * 0.05, x, y, r);
-    if (p === 1) { g.addColorStop(0, "#8d8882"); g.addColorStop(0.35, "#35322f"); g.addColorStop(1, "#0f0d0c"); }
-    else { g.addColorStop(0, "#fff"); g.addColorStop(0.55, "#f5f0e7"); g.addColorStop(1, "#c2b8a8"); }
-    cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.globalAlpha = 1;
+    cx.drawImage(sprites[p - 1], x - r, y - r, r * 2, r * 2); cx.globalAlpha = 1;
   }
+
+  /* 놓일 자리: 무지개 별길. 별이 판 끝에서 놓일 자리로 물결치듯 반짝이고, 가운데 큰 별이 숨쉬듯 커졌다 작아진다 */
+  const CANDY = [["255,82,140", 0], ["178,92,255", 0.35], ["60,160,255", 0.7], ["40,210,190", 1]];
+  function star(x, y, r, color, turn) {
+    cx.fillStyle = color; cx.beginPath();
+    for (let i = 0; i < 10; i++) { const q = i % 2 ? r * 0.53 : r, t = turn + i * Math.PI / 5; cx.lineTo(x + Math.sin(t) * q, y - Math.cos(t) * q); }
+    cx.closePath(); cx.fill();
+  }
+  function starRoad(at, now) {
+    const c = cell(), x = px(at), y = py(at), free = !bd[at];
+    const lane = (w, o) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(a => {
+      const g = cx.createLinearGradient(x, y, x + a[0] * size * 0.75, y + a[1] * size * 0.75);
+      CANDY.forEach(q => g.addColorStop(q[1], "rgba(" + q[0] + "," + o + ")")); cx.fillStyle = g;
+      if (a[0]) cx.fillRect(a[0] > 0 ? x : 0, y - w / 2, a[0] > 0 ? size - x : x, w); else cx.fillRect(x - w / 2, a[1] > 0 ? y : 0, w, a[1] > 0 ? size - y : y);
+    });
+    lane(c * 0.96, free ? 0.32 : 0.15); lane(c * 0.6, free ? 0.85 : 0.35);
+    const twinkle = (X, Y, d) => { if (d > 0.9) star(X, Y, c * (0.23 + 0.1 * Math.max(0, Math.sin(now / 170 + d * 0.9))), "#fff", now / 1400); };
+    for (let i = 0; i < N; i++) { const q = c * (EDGE + i); twinkle(q, y, Math.abs(q - x) / c); twinkle(x, q, Math.abs(q - y) / c); }
+    if (!free) return;                  // 이미 돌이 있는 자리에는 큰 별을 띄우지 않는다
+    const k = 1 + 0.06 * Math.sin(now / 190), tilt = 0.09 * Math.sin(now / 320); cx.lineJoin = "round"; cx.lineWidth = c * 0.5;
+    [[1.75, "rgba(80,20,90,.3)"], [1.66, "#fff"], [1.42, "#ffc928"], [1.02, "#ffdd63"]].forEach(q => { cx.strokeStyle = q[1]; star(x, y, c * q[0] * k, q[1], tilt); cx.stroke(); });
+  }
+  function burst(at, ms, big) {         // 돌을 놓으면 별이 터진다
+    const t = ms / (big ? 1100 : 650), c = cell(), out = 1 - Math.pow(1 - t, 3), n = big ? 18 : 10;
+    for (let i = 0; i < n; i++) {
+      const a = i * Math.PI * 2 / n + 0.3, d = c * (0.5 + out * (big ? 4.2 : 1.9) * (i % 2 ? 1 : 0.72));
+      cx.globalAlpha = Math.min(1, 2.2 * (1 - t));
+      star(px(at) + Math.cos(a) * d, py(at) + Math.sin(a) * d + t * t * c * 0.5, c * (big ? 0.42 : 0.3) * (1.1 - t), ["#ffc928", "#ff528c", "#fff", "#3ca0ff", "#b25cff"][i % 5], t * 4 + i);
+    }
+    cx.globalAlpha = 1;
+  }
+
   function draw() {
     cancelAnimationFrame(frame);
-    const c = cell(), last = S.moves[S.moves.length - 1], ms = performance.now() - popAt, t = Math.min(1, ms / 130);
+    const c = cell(), last = S.moves[S.moves.length - 1], now = performance.now(), ms = now - popAt, t = Math.min(1, ms / 130);
     cx.drawImage(wood, 0, 0, size, size);
-    const show = ghost >= 0 ? ghost : keys ? keyAt : -1;
-    if (show >= 0 && !over()) {         // 놓일 자리: 판 끝까지 가는 넓은 띠와 밝은 가운데 선, 손가락보다 큰 둥근 빛
-      const x = px(show), y = py(show), bar = (w, color) => { cx.fillStyle = color; cx.fillRect(0, y - w / 2, size, w); cx.fillRect(x - w / 2, 0, w, size); };
-      bar(c * 0.9, "rgba(226,28,12,.42)"); bar(c * 0.3, "#fff"); bar(c * 0.18, "#e81505");
-      cx.fillStyle = "rgba(255,255,255,.9)"; cx.beginPath(); cx.arc(x, y, c * 1.15, 0, 7); cx.fill();
-      cx.fillStyle = "#e81505"; cx.beginPath(); cx.arc(x, y, c, 0, 7); cx.fill();
-    }
+    const show = over() ? -1 : ghost >= 0 ? ghost : keys ? keyAt : -1;
+    if (show >= 0) starRoad(show, calm ? 0 : now);
     for (let i = 0; i < A; i++) if (bd[i]) {
       const w = line ? line.indexOf(i) : -1, u = (ms - 150 - w * 110) / 420;     // 이긴 돌은 차례로 통통 뛴다
-      stone(i, bd[i], i === last ? 1.25 - 0.25 * t : 1, line && w < 0 ? 0.4 : 1, w >= 0 && u > 0 && u < 2 ? Math.abs(Math.sin(u * Math.PI)) * c * 0.45 * (u < 1 ? 1 : 0.5) : 0);
+      stone(i, bd[i], i === last ? 1.5 - 0.5 * t : 1, line && w < 0 ? 0.4 : 1, w >= 0 && u > 0 && u < 2 ? Math.abs(Math.sin(u * Math.PI)) * c * 0.45 * (u < 1 ? 1 : 0.5) : 0);
     }
-    if (show >= 0 && !over() && !bd[show]) stone(show, turn(), 1, 1, 0);
+    if (show >= 0 && !bd[show]) stone(show, turn(), 1.5, 1, c * 0.12);
     if (line) {
       cx.strokeStyle = "#d63f2a"; cx.lineWidth = c * 0.14; cx.lineCap = "round"; cx.globalAlpha = 0.85; cx.beginPath();
       cx.moveTo(px(line[0]), py(line[0])); cx.lineTo(px(line[line.length - 1]), py(line[line.length - 1])); cx.stroke(); cx.globalAlpha = 1;
     } else if (last !== undefined) { cx.fillStyle = "#e5482f"; cx.beginPath(); cx.arc(px(last), py(last), c * 0.13, 0, 7); cx.fill(); }
-    if (ms < (line ? 2600 : 130)) frame = requestAnimationFrame(draw);
+    if (last !== undefined && ms < (line ? 1100 : 650)) burst(last, ms, !!line);
+    if (ms < (line ? 2600 : 650) || (show >= 0 && !calm)) frame = requestAnimationFrame(draw);
   }
 
   function hit(e) {                     // 누른 곳에서 가장 가까운 교차점, 판 밖이면 -1
