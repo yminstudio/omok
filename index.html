@@ -5,6 +5,7 @@
 <title>우리집 오목</title>
 <meta name="claude:search" content="두 사람이 한 화면에서 번갈아 두는 터치용 오목 게임. 왼쪽 15줄 나무 바둑판에 돌을 놓고, 오른쪽 메뉴에서 처음부터 하기와 무르기를 누른다. 다섯 개를 먼저 이으면 이긴다. 검은 배경의 큰 글씨 화면. Omok, gomoku, five in a row.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="omok-version" content="6"><!-- 고쳐서 올릴 때마다 1씩 올린다. 설치된 앱이 이 숫자를 보고 새로 고친다 -->
 <meta name="theme-color" content="#0a0908">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -24,7 +25,8 @@ main.tall{grid-template-columns:var(--s)}
   box-shadow:0 .5rem 0 #6d431c,0 1.2rem 3rem rgba(214,150,80,.16)}
 #board:focus-visible{box-shadow:0 .5rem 0 var(--red)}
 aside{display:flex;flex-direction:column;gap:.8rem;justify-content:space-between}
-h1{margin:0;font-size:2.4rem;line-height:1.1;font-weight:400}
+h1{margin:0;font-size:2.4rem;line-height:1.1;font-weight:400;display:flex;justify-content:space-between;align-items:baseline}
+h1 small{font-size:1rem;color:var(--dim)}
 .players,.act{display:grid;gap:.8rem}
 .player{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:1rem;padding:1rem 1.2rem;border-radius:1.3rem;background:var(--lift);color:var(--dim);transition:background .2s}
 .player.on{background:var(--lift2);color:var(--ink)}
@@ -57,7 +59,7 @@ button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 <main id="main" class="wide">
   <canvas id="board" tabindex="0" role="application" aria-label="오목판. 누른 자리에 돌을 놓습니다. 키보드는 화살표와 엔터를 씁니다."></canvas>
   <aside>
-    <h1>오목</h1>
+    <h1>오목<small id="ver"></small></h1>
     <div class="players">
       <section class="player" id="p1"><i class="b"></i><b>검은 돌</b><span id="s1"></span><small id="w1"></small></section>
       <section class="player" id="p2"><i class="w"></i><b>하얀 돌</b><span id="s2"></span><small id="w2"></small></section>
@@ -106,7 +108,7 @@ var Omok = (function () {
   const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const S = { sound: true, wins: [0, 0, 0], moves: [] };
   const bd = new Array(A).fill(0);
-  let line = null, size = 320, wood = null, sprites = [], ghost = -1, finger = null, keyAt = 112, keys = false, popAt = -1e9, downAt = 0, frame = 0, armed = null;
+  let line = null, size = 320, wood = null, sprites = [], ghost = -1, finger = null, keyAt = 112, keys = false, popAt = -1e9, downAt = 0, touchAt = -1e9, saved = false, frame = 0, armed = null;
 
   const turn = () => S.moves.length % 2 + 1;
   const full = () => S.moves.length === A;
@@ -312,7 +314,7 @@ var Omok = (function () {
     $("undo").disabled = !S.moves.length; $("zero").disabled = !(S.wins[1] + S.wins[2]);
     $("again").classList.toggle("hot", over());
     $("sound").textContent = S.sound ? "소리 켬" : "소리 끔";
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify(S)); saved = true; } catch (e) { saved = false; }
   }
 
   /* 두던 판이나 점수가 지워지는 버튼은 한 번 더 눌러야 실행된다 */
@@ -383,7 +385,38 @@ var Omok = (function () {
   if (hot && hot.snapshot) hot.snapshot(() => S);
   if (hot && hot.ready) hot.ready(restore); else restore(hot && hot.data);
 
-  if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {} }
+  /* 새 버전: 켤 때, 다시 앞으로 나올 때, 켜 둔 채로는 10분마다 확인한다. 있으면 손을 대지 않고 승리 효과도 없을 때 새로 고친다.
+     두던 판과 점수는 저장돼 있어 그대로 이어진다. */
+  const versionIn = html => { const m = /name="omok-version" content="(\d+)"/.exec(html); return m ? +m[1] : 0; };
+  const VERSION = +document.querySelector('meta[name="omok-version"]').content;
+  const down = new Set();
+  let worker = null, checkedAt = 0, newer = 0;
+  $("ver").textContent = "버전 " + VERSION;
+  async function check() {
+    if (!worker || newer || document.hidden || Math.abs(Date.now() - checkedAt) < 15000) return;
+    checkedAt = Date.now();
+    try {
+      worker.update().catch(() => {});
+      const r = await fetch("./", { cache: "no-cache" }), v = r.ok ? versionIn(await r.text()) : 0;
+      if (v > VERSION && !tried(v)) { newer = v; refresh(); }
+      if (!v) checkedAt = 0;
+    } catch (e) { checkedAt = 0; }      // 못 받았으면(막 깨어나 와이파이가 붙기 전 등) 다음 기회에 바로 다시 본다
+  }
+  const tried = v => { const t = (sessionStorage.getItem("omok.tried") || "").split("|"); return +t[0] === v && Math.abs(Date.now() - t[1]) < 600000; };   // 같은 버전으로 10분 안에 두 번 새로 고치지 않는다
+  function refresh() {
+    const now = performance.now(), busy = down.size || now - touchAt < 1500 || armed || document.fullscreenElement || (line && now - popAt < SHOW) || (!saved && S.moves.length + S.wins[1] + S.wins[2]);
+    if (busy) return setTimeout(refresh, 500);
+    try { sessionStorage.setItem("omok.tried", newer + "|" + Date.now()); } catch (e) { return; }
+    location.reload();
+  }
+  for (const t of ["pointerdown", "pointerup", "pointercancel", "keydown"]) document.addEventListener(t, e => {
+    touchAt = performance.now(); if (t === "pointerdown") down.add(e.pointerId); else if (t !== "keydown") down.delete(e.pointerId);
+  }, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) down.clear(); check(); });
+  window.addEventListener("pageshow", check); window.addEventListener("online", check);
+  if ("serviceWorker" in navigator) {
+    try { navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(w => { worker = w; setTimeout(check, 4000); setInterval(check, 600000); }).catch(() => {}); } catch (e) {}
+  }
 }
 </script>
 </body>

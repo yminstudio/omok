@@ -4,6 +4,7 @@
 
 - 15줄 판, 금수 없이 다섯 개 이상 먼저 이으면 승리
 - 빌드 과정 없이 파일 그대로 GitHub Pages에서 동작
-- `sw.js`가 파일을 저장해 두며, 고친 내용은 다음에 열 때부터 보입니다
+- 고쳐서 올릴 때는 `index.html`의 `omok-version` 숫자를 1 올립니다. 설치된 앱은 켤 때나 다시 앞으로 나올 때 새 버전을 확인해 스스로 바뀝니다
+- 인터넷이 없거나 느리면 `sw.js`가 저장해 둔 화면으로 엽니다
 
 글꼴: [Jua](https://fonts.google.com/specimen/Jua) (SIL Open Font License 1.1), 쓰는 글자만 추려 담았습니다.
