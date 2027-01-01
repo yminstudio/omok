@@ -166,15 +166,17 @@ var Omok = (function () {
     const c = cell(), last = S.moves[S.moves.length - 1], ms = performance.now() - popAt, t = Math.min(1, ms / 130);
     cx.drawImage(wood, 0, 0, size, size);
     const show = ghost >= 0 ? ghost : keys ? keyAt : -1;
-    if (show >= 0 && !over()) {         // 손가락에 가려도 보이게 가로세로 줄까지 표시
-      cx.strokeStyle = "rgba(214,63,42,.75)"; cx.lineWidth = c * 0.08; cx.beginPath();
-      cx.moveTo(px(0), py(show)); cx.lineTo(px(N - 1), py(show)); cx.moveTo(px(show), py(0)); cx.lineTo(px(show), py(A - 1)); cx.stroke();
-      if (!bd[show]) stone(show, turn(), 1, 0.6, 0);
+    if (show >= 0 && !over()) {         // 놓일 자리: 판 끝까지 가는 넓은 띠와 밝은 가운데 선, 손가락보다 큰 둥근 빛
+      const x = px(show), y = py(show), bar = (w, color) => { cx.fillStyle = color; cx.fillRect(0, y - w / 2, size, w); cx.fillRect(x - w / 2, 0, w, size); };
+      bar(c * 0.9, "rgba(226,28,12,.42)"); bar(c * 0.3, "#fff"); bar(c * 0.18, "#e81505");
+      cx.fillStyle = "rgba(255,255,255,.9)"; cx.beginPath(); cx.arc(x, y, c * 1.15, 0, 7); cx.fill();
+      cx.fillStyle = "#e81505"; cx.beginPath(); cx.arc(x, y, c, 0, 7); cx.fill();
     }
     for (let i = 0; i < A; i++) if (bd[i]) {
       const w = line ? line.indexOf(i) : -1, u = (ms - 150 - w * 110) / 420;     // 이긴 돌은 차례로 통통 뛴다
       stone(i, bd[i], i === last ? 1.25 - 0.25 * t : 1, line && w < 0 ? 0.4 : 1, w >= 0 && u > 0 && u < 2 ? Math.abs(Math.sin(u * Math.PI)) * c * 0.45 * (u < 1 ? 1 : 0.5) : 0);
     }
+    if (show >= 0 && !over() && !bd[show]) stone(show, turn(), 1, 1, 0);
     if (line) {
       cx.strokeStyle = "#d63f2a"; cx.lineWidth = c * 0.14; cx.lineCap = "round"; cx.globalAlpha = 0.85; cx.beginPath();
       cx.moveTo(px(line[0]), py(line[0])); cx.lineTo(px(line[line.length - 1]), py(line[line.length - 1])); cx.stroke(); cx.globalAlpha = 1;
