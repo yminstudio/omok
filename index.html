@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>우리집 오목</title>
+<meta name="claude:search" content="두 사람이 한 화면에서 번갈아 두는 터치용 오목 게임. 왼쪽 15줄 나무 바둑판에 돌을 놓고, 오른쪽 메뉴에서 처음부터 하기와 무르기를 누른다. 다섯 개를 먼저 이으면 이긴다. 검은 배경의 큰 글씨 화면. Omok, gomoku, five in a row.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0908">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+@font-face{font-family:Jua;src:url(jua.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;--bg:#0a0908;--lift:#1d1916;--lift2:#332c26;--ink:#f6efe4;--dim:#a79c8d;--red:#d63f2a;--s:320px;--pad:6px;--gap:16px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;overscroll-behavior:none;touch-action:pan-y}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.15rem/1.35 Jua,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow-x:hidden}
+main{min-height:100%;padding:var(--pad);display:grid;gap:var(--gap);justify-content:center;align-content:center}
+main.wide{grid-template-columns:var(--s) minmax(0,32rem)}
+.wide #board{box-shadow:0 4px 0 #6d431c}
+.wide aside{padding:.6rem var(--gap) .6rem 0}
+main.tall{grid-template-columns:var(--s)}
+#board{width:var(--s);height:var(--s);display:block;border-radius:.4rem;touch-action:none;cursor:pointer;outline:none;
+  box-shadow:0 .5rem 0 #6d431c,0 1.2rem 3rem rgba(214,150,80,.16)}
+#board:focus-visible{box-shadow:0 .5rem 0 var(--red)}
+aside{display:flex;flex-direction:column;gap:.8rem;justify-content:space-between}
+h1{margin:0;font-size:2.4rem;line-height:1.1;font-weight:400}
+.players,.act{display:grid;gap:.8rem}
+.player{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:1rem;padding:1rem 1.2rem;border-radius:1.3rem;background:var(--lift);color:var(--dim);transition:background .2s}
+.player.on{background:var(--lift2);color:var(--ink)}
+.player.won{background:var(--red);color:#fff}
+.player i{grid-row:1/3;width:4rem;height:4rem;border-radius:50%;box-shadow:0 .3rem .6rem rgba(0,0,0,.6)}
+.player i.b{background:radial-gradient(circle at 34% 28%,#8a8680 0,#3a3734 26%,#141211 70%)}
+.player i.w{background:radial-gradient(circle at 34% 28%,#fff 0,#f4efe6 45%,#bdb4a5 100%)}
+.player b{font-size:1.7rem;font-weight:400;line-height:1.2}
+.player span{grid-column:2;min-height:1.55rem}
+.player small{grid-column:3;grid-row:1/3;font-size:1.7rem}
+button{min-height:3rem;border:0;border-radius:.9rem;background:var(--lift);color:var(--ink);font:inherit;font-size:1.05rem;padding:0 .6rem;cursor:pointer;touch-action:manipulation}
+#again,#undo{min-height:4rem;font-size:1.6rem;border-radius:1.2rem;background:var(--lift2)}
+#again{background:var(--ink);color:#17130f}
+#again.hot,.more .hot{background:var(--red);color:#fff}
+.more{display:flex;gap:.5rem;flex-wrap:wrap}.more button{flex:1 1 7rem}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.tall h1{display:none}
+.tall .players,.tall .act{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.tall .more{grid-column:1/3}
+.tall .player{padding:.7rem .8rem;column-gap:.6rem}.tall .player i{width:2.6rem;height:2.6rem}
+.tall .player b,.tall .player small{font-size:1.25rem}.tall .player span{font-size:1rem;white-space:nowrap}
+.tall #again,.tall #undo{font-size:1.3rem}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="main" class="wide">
+  <canvas id="board" tabindex="0" role="application" aria-label="오목판. 누른 자리에 돌을 놓습니다. 키보드는 화살표와 엔터를 씁니다."></canvas>
+  <aside>
+    <h1>오목</h1>
+    <div class="players">
+      <section class="player" id="p1"><i class="b"></i><b>검은 돌</b><span id="s1"></span><small id="w1"></small></section>
+      <section class="player" id="p2"><i class="w"></i><b>하얀 돌</b><span id="s2"></span><small id="w2"></small></section>
+    </div>
+    <div class="act">
+      <button id="again">처음부터 하기</button>
+      <button id="undo">무르기</button>
+      <div class="more">
+        <button id="install" hidden>태블릿에 설치</button>
+        <button id="full" hidden>전체 화면</button>
+        <button id="sound">소리 켬</button>
+        <button id="zero">점수 지우기</button>
+      </div>
+    </div>
+    <p class="sr" id="live" aria-live="polite"></p>
+  </aside>
+</main>
+
+<script id="engine">
+/* 규칙. 판은 길이 225 배열(0 빈칸, 1 검은 돌, 2 하얀 돌), 자리 번호 = 줄*15+칸.
+   자유룰: 금수 없음, 다섯 개 이상 이으면 승리. 규칙을 바꾸려면 여기만 고친다. */
+var Omok = (function () {
+  var N = 15, DIRS = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  function winLine(bd, at) {            // at에 놓인 돌로 이긴 줄의 자리들, 없으면 null
+    var p = bd[at], r = Math.floor(at / N), c = at % N;
+    if (!p) return null;
+    for (var d = 0; d < 4; d++) {
+      var line = [at];
+      for (var s = -1; s <= 1; s += 2) for (var k = 1; ; k++) {
+        var y = r + DIRS[d][0] * k * s, x = c + DIRS[d][1] * k * s;
+        if (y < 0 || x < 0 || y >= N || x >= N || bd[y * N + x] !== p) break;
+        if (s < 0) line.unshift(y * N + x); else line.push(y * N + x);
+      }
+      if (line.length >= 5) return line;
+    }
+    return null;
+  }
+  return { N: N, A: N * N, winLine: winLine };
+})();
+</script>
+
+<script id="app">
+{
+  const N = Omok.N, A = Omok.A, EDGE = 0.6, KEY = "omok.v1";
+  const $ = id => document.getElementById(id), cv = $("board"), cx = cv.getContext("2d");
+  const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const S = { sound: true, wins: [0, 0, 0], moves: [] };
+  const bd = new Array(A).fill(0);
+  let line = null, size = 320, wood = null, ghost = -1, finger = null, keyAt = 112, keys = false, popAt = -1e9, downAt = 0, frame = 0, armed = null;
+
+  const turn = () => S.moves.length % 2 + 1;
+  const full = () => S.moves.length === A;
+  const over = () => !!line || full();
+  const cell = () => size / (N - 1 + EDGE * 2);
+
+  /* 가로로 넓으면 왼쪽 판·오른쪽 메뉴, 세로로 세우면 위 판·아래 메뉴. 화면 크기에 맞춰 판과 글자를 키운다 */
+  function plan(w, h) {
+    const m = Math.min(w, h), f = Math.max(16, Math.min(24, m * 0.02)), pad = Math.round(Math.max(12, Math.min(36, m * 0.03)));
+    if (w > h) {                        // 가로 화면은 언제나 왼쪽 판, 오른쪽 메뉴
+      const g = Math.max(12, Math.min(f, h / 36));
+      const o = 6;                     // 판이 위아래를 꽉 채우도록 바깥 여백은 6px만
+      return { kind: "wide", f: g, pad: o, gap: pad, s: Math.max(1, Math.floor(Math.min(h - o * 2 - 4, w - o * 2 - pad * 2 - g * 17))) };
+    }
+    const s = w < 600 ? w - pad * 2 : Math.max(260, Math.min(w - pad * 2, h - pad * 3 - f * 15));
+    return { kind: "tall", f, pad, gap: pad, s: Math.max(1, Math.floor(s)) };
+  }
+  function layout() {
+    const p = plan(window.innerWidth, window.innerHeight), root = document.documentElement.style;
+    $("main").className = p.kind; root.fontSize = p.f + "px";
+    root.setProperty("--s", p.s + "px"); root.setProperty("--pad", p.pad + "px"); root.setProperty("--gap", p.gap + "px");
+    size = p.s;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    wood = document.createElement("canvas");
+    wood.width = wood.height = cv.width = cv.height = Math.round(size * dpr);
+    const k = cv.width / size, g = wood.getContext("2d");
+    cx.setTransform(k, 0, 0, k, 0, 0); g.setTransform(k, 0, 0, k, 0, 0);
+    paintWood(g); draw();
+  }
+  function paintWood(g) {
+    const c = cell(), o = c * EDGE, end = o + c * (N - 1), base = g.createLinearGradient(0, 0, size, size);
+    base.addColorStop(0, "#dfb273"); base.addColorStop(1, "#c08a49");
+    g.fillStyle = base; g.fillRect(0, 0, size, size);
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * size, sway = (rnd() - 0.5) * size * 0.09;
+      g.strokeStyle = "rgba(92,52,16," + (0.04 + rnd() * 0.1) + ")"; g.lineWidth = size * (0.001 + rnd() * 0.005);
+      g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + sway, size * 0.3, x - sway, size * 0.7, x + sway * 0.4, size); g.stroke();
+    }
+    g.strokeStyle = g.fillStyle = "#3b2410"; g.lineWidth = Math.max(1, c * 0.028); g.beginPath();
+    for (let i = 0; i < N; i++) { const p = o + i * c; g.moveTo(o, p); g.lineTo(end, p); g.moveTo(p, o); g.lineTo(p, end); }
+    g.stroke();
+    [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]].forEach(s => { g.beginPath(); g.arc(o + s[1] * c, o + s[0] * c, c * 0.1, 0, 7); g.fill(); });
+  }
+  const px = i => cell() * (EDGE + i % N), py = i => cell() * (EDGE + Math.floor(i / N));
+  function stone(i, p, scale, alpha, hop) {
+    const r = cell() * 0.46 * scale, x = px(i), y = py(i) - hop;
+    cx.globalAlpha = alpha;
+    cx.fillStyle = "rgba(40,20,4,.38)"; cx.beginPath(); cx.arc(x + r * 0.1, y + r * 0.17 + hop, r, 0, 7); cx.fill();
+    const g = cx.createRadialGradient(x - r * 0.35, y - r * 0.42, r * 0.05, x, y, r);
+    if (p === 1) { g.addColorStop(0, "#8d8882"); g.addColorStop(0.35, "#35322f"); g.addColorStop(1, "#0f0d0c"); }
+    else { g.addColorStop(0, "#fff"); g.addColorStop(0.55, "#f5f0e7"); g.addColorStop(1, "#c2b8a8"); }
+    cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill(); cx.globalAlpha = 1;
+  }
+  function draw() {
+    cancelAnimationFrame(frame);
+    const c = cell(), last = S.moves[S.moves.length - 1], ms = performance.now() - popAt, t = Math.min(1, ms / 130);
+    cx.drawImage(wood, 0, 0, size, size);
+    const show = ghost >= 0 ? ghost : keys ? keyAt : -1;
+    if (show >= 0 && !over()) {         // 손가락에 가려도 보이게 가로세로 줄까지 표시
+      cx.strokeStyle = "rgba(214,63,42,.75)"; cx.lineWidth = c * 0.08; cx.beginPath();
+      cx.moveTo(px(0), py(show)); cx.lineTo(px(N - 1), py(show)); cx.moveTo(px(show), py(0)); cx.lineTo(px(show), py(A - 1)); cx.stroke();
+      if (!bd[show]) stone(show, turn(), 1, 0.6, 0);
+    }
+    for (let i = 0; i < A; i++) if (bd[i]) {
+      const w = line ? line.indexOf(i) : -1, u = (ms - 150 - w * 110) / 420;     // 이긴 돌은 차례로 통통 뛴다
+      stone(i, bd[i], i === last ? 1.25 - 0.25 * t : 1, line && w < 0 ? 0.4 : 1, w >= 0 && u > 0 && u < 2 ? Math.abs(Math.sin(u * Math.PI)) * c * 0.45 * (u < 1 ? 1 : 0.5) : 0);
+    }
+    if (line) {
+      cx.strokeStyle = "#d63f2a"; cx.lineWidth = c * 0.14; cx.lineCap = "round"; cx.globalAlpha = 0.85; cx.beginPath();
+      cx.moveTo(px(line[0]), py(line[0])); cx.lineTo(px(line[line.length - 1]), py(line[line.length - 1])); cx.stroke(); cx.globalAlpha = 1;
+    } else if (last !== undefined) { cx.fillStyle = "#e5482f"; cx.beginPath(); cx.arc(px(last), py(last), c * 0.13, 0, 7); cx.fill(); }
+    if (ms < (line ? 2600 : 130)) frame = requestAnimationFrame(draw);
+  }
+
+  function hit(e) {                     // 누른 곳에서 가장 가까운 교차점, 판 밖이면 -1
+    const b = cv.getBoundingClientRect(), k = size / b.width, c = cell(), lim = v => Math.max(0, Math.min(N - 1, Math.round(v)));
+    const x = (e.clientX - b.left) * k / c - EDGE, y = (e.clientY - b.top) * k / c - EDGE;
+    return Math.min(x, y) < -EDGE || Math.max(x, y) > N - 1 + EDGE ? -1 : lim(y) * N + lim(x);
+  }
+  /* 누르면 놓일 자리가 미리 보이고, 손을 떼면 놓인다. 판 밖으로 끌면 취소. 먼저 댄 손가락을 따르되, 0.7초 넘게 그대로면(손바닥 등) 새 손가락으로 바꾼다 */
+  cv.addEventListener("pointerdown", e => {
+    if (e.button > 0 || over() || (finger !== null && performance.now() - downAt < 700)) return;
+    e.preventDefault(); keys = false; finger = e.pointerId; downAt = performance.now(); ghost = hit(e);
+    try { cv.setPointerCapture(finger); } catch (x) {}
+    draw();
+  });
+  cv.addEventListener("pointermove", e => {
+    if (finger === null ? e.pointerType !== "mouse" : e.pointerId !== finger) return;
+    const g = hit(e); if (g !== ghost) { ghost = g; draw(); }
+  });
+  cv.addEventListener("pointerup", e => {
+    if (e.pointerId !== finger) return;
+    const g = hit(e); finger = null; ghost = -1;
+    if (g < 0 || !place(g)) draw();
+  });
+  const drop = e => { if (finger === null || e.pointerId === finger) { finger = null; ghost = -1; draw(); } };
+  cv.addEventListener("pointercancel", drop);
+  cv.addEventListener("pointerleave", e => { if (finger === null) drop(e); });
+  document.addEventListener("contextmenu", e => e.preventDefault());
+  cv.addEventListener("keydown", e => {
+    const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+    if (d) { const r = Math.floor(keyAt / N) + d[0], c = keyAt % N + d[1]; if (r >= 0 && c >= 0 && r < N && c < N) keyAt = r * N + c; keys = true; draw(); }
+    else if (e.key === "Enter" || e.key === " ") { keys = true; place(keyAt); }
+    else return;
+    e.preventDefault();
+  });
+  cv.addEventListener("blur", () => { keys = false; draw(); });
+
+  function place(i) {
+    if (bd[i] || over()) return false;
+    const p = turn(); bd[i] = p; S.moves.push(i); line = Omok.winLine(bd, i);
+    if (line) S.wins[p]++;
+    popAt = calm ? -1e9 : performance.now();
+    tick(); update(); return true;
+  }
+  function takeBack() {
+    if (!S.moves.length) return;
+    const i = S.moves.pop(); if (line) S.wins[bd[i]] = Math.max(0, S.wins[bd[i]] - 1);
+    bd[i] = 0; line = null; popAt = -1e9; update();
+  }
+  function fresh() { bd.fill(0); S.moves = []; line = null; ghost = -1; finger = null; update(); }
+
+  function update() {
+    disarm(); draw();
+    for (let p = 1; p <= 2; p++) {
+      const won = line && bd[line[0]] === p, mine = !over() && turn() === p;
+      $("p" + p).className = "player" + (won ? " won" : mine ? " on" : "");
+      $("w" + p).textContent = S.wins[p] + "승";
+      $("s" + p).textContent = won ? "이겼어요!" : line ? "" : full() ? "비겼어요" : mine ? "둘 차례예요" : "";
+    }
+    const name = p => p === 1 ? "검은 돌" : "하얀 돌";
+    $("live").textContent = line ? name(bd[line[0]]) + " 승리" : full() ? "무승부" : name(turn()) + " 차례";
+    $("undo").disabled = !S.moves.length; $("zero").disabled = !(S.wins[1] + S.wins[2]);
+    $("again").classList.toggle("hot", over());
+    $("sound").textContent = S.sound ? "소리 켬" : "소리 끔";
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
+
+  /* 두던 판이나 점수가 지워지는 버튼은 한 번 더 눌러야 실행된다 */
+  function disarm() { if (armed) { clearTimeout(armed.t); armed.b.textContent = armed.text; armed.b.classList.remove("hot"); armed = null; } }
+  function sure(b, go) {
+    if (armed && armed.b === b) {       // 아이가 다다닥 누른 것은 확인으로 치지 않는다
+      if (performance.now() - armed.at > 400) { disarm(); go(); }
+      return;
+    }
+    disarm(); armed = { b, at: performance.now(), text: b.textContent, t: setTimeout(disarm, 3000) };
+    b.textContent = "한 번 더!"; b.classList.add("hot");
+  }
+  $("again").onclick = e => !S.moves.length || over() ? fresh() : sure(e.currentTarget, fresh);
+  $("zero").onclick = e => sure(e.currentTarget, () => { S.wins = [0, 0, 0]; update(); });
+  $("undo").onclick = takeBack;
+  $("sound").onclick = () => { S.sound = !S.sound; update(); tick(); };
+
+  let ac = null;
+  function tick() {                     // 나무에 돌 놓는 소리
+    if (!S.sound) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume();
+      const n = Math.floor(ac.sampleRate * 0.06), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 0.5 + Math.sin(i * 2 * Math.PI * 900 / ac.sampleRate)) * Math.pow(1 - i / n, 6) * 0.35;
+      const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start();
+    } catch (e) {}
+  }
+
+  const root = document.documentElement, installed = matchMedia("(display-mode:fullscreen),(display-mode:standalone)").matches;
+  if (!installed && document.fullscreenEnabled && root.requestFullscreen) {
+    $("full").hidden = false;
+    $("full").onclick = () => { const r = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen(); if (r && r.catch) r.catch(() => { $("full").hidden = true; }); };
+    document.addEventListener("fullscreenchange", () => { $("full").textContent = document.fullscreenElement ? "화면 줄이기" : "전체 화면"; });
+  }
+  let ask = null;
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); ask = e; $("install").hidden = false; });
+  window.addEventListener("appinstalled", () => { $("install").hidden = true; });
+  $("install").onclick = () => { if (ask) ask.prompt(); ask = null; $("install").hidden = true; };
+
+  function restore(d) {
+    if (!d || !Array.isArray(d.moves)) { try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { d = null; } }
+    if (d && Array.isArray(d.moves)) {
+      S.sound = d.sound !== false;
+      if (Array.isArray(d.wins)) S.wins = [0, Math.max(0, d.wins[1] | 0), Math.max(0, d.wins[2] | 0)];
+      for (const i of d.moves) { if (line || !Number.isInteger(i) || i < 0 || i >= A || bd[i]) break; bd[i] = turn(); S.moves.push(i); line = Omok.winLine(bd, i); }
+    }
+    layout(); update();
+  }
+  window.addEventListener("resize", layout);
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => S);
+  if (hot && hot.ready) hot.ready(restore); else restore(hot && hot.data);
+
+  if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").catch(() => {}); } catch (e) {} }
+}
+</script>
+</body>
+</html>
