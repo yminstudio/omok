@@ -186,17 +186,52 @@ var Omok = (function () {
     const twinkle = (X, Y, d) => { if (d > 0.9) star(X, Y, c * (0.23 + 0.1 * Math.max(0, Math.sin(now / 170 + d * 0.9))), "#fff", now / 1400); };
     for (let i = 0; i < N; i++) { const q = c * (EDGE + i); twinkle(q, y, Math.abs(q - x) / c); twinkle(x, q, Math.abs(q - y) / c); }
     if (!free) return;                  // 이미 돌이 있는 자리에는 큰 별을 띄우지 않는다
-    const k = 1 + 0.06 * Math.sin(now / 190), tilt = 0.09 * Math.sin(now / 320); cx.lineJoin = "round"; cx.lineWidth = c * 0.5;
-    [[1.75, "rgba(80,20,90,.3)"], [1.66, "#fff"], [1.42, "#ffc928"], [1.02, "#ffdd63"]].forEach(q => { cx.strokeStyle = q[1]; star(x, y, c * q[0] * k, q[1], tilt); cx.stroke(); });
+    bigStar(x, y, c * (1 + 0.06 * Math.sin(now / 190)), 0.09 * Math.sin(now / 320));
   }
-  function burst(at, ms, big) {         // 돌을 놓으면 별이 터진다
-    const t = ms / (big ? 1100 : 650), c = cell(), out = 1 - Math.pow(1 - t, 3), n = big ? 18 : 10;
+  function bigStar(x, y, u, tilt) {
+    cx.lineJoin = "round"; cx.lineWidth = u * 0.5;
+    [[1.75, "rgba(80,20,90,.3)"], [1.66, "#fff"], [1.42, "#ffc928"], [1.02, "#ffdd63"]].forEach(q => { cx.strokeStyle = q[1]; star(x, y, u * q[0], q[1], tilt); cx.stroke(); });
+  }
+  const SPARK = ["#ffc928", "#ff528c", "#fff", "#3ca0ff", "#b25cff", "#3ddcae"];
+  const dice = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };     // 늘 같은 값이 나오는 주사위
+  function burst(x, y, t, n, reach, big) {      // 별이 사방으로 터진다. t는 0에서 1까지
+    if (t < 0 || t > 1) return;
+    const c = cell(), out = 1 - Math.pow(1 - t, 3);
+    cx.globalAlpha = Math.min(1, 2.2 * (1 - t));
     for (let i = 0; i < n; i++) {
-      const a = i * Math.PI * 2 / n + 0.3, d = c * (0.5 + out * (big ? 4.2 : 1.9) * (i % 2 ? 1 : 0.72));
-      cx.globalAlpha = Math.min(1, 2.2 * (1 - t));
-      star(px(at) + Math.cos(a) * d, py(at) + Math.sin(a) * d + t * t * c * 0.5, c * (big ? 0.42 : 0.3) * (1.1 - t), ["#ffc928", "#ff528c", "#fff", "#3ca0ff", "#b25cff"][i % 5], t * 4 + i);
+      const q = i * Math.PI * 2 / n + 0.3, d = c * (0.4 + out * reach * (i % 2 ? 1 : 0.68));
+      star(x + Math.cos(q) * d, y + Math.sin(q) * d + t * t * c * 0.6, c * big * (1.1 - t), SPARK[i % 6], t * 4 + i);
     }
     cx.globalAlpha = 1;
+  }
+
+  /* 이겼을 때: 이긴 돌이 하나씩 뛰어오르며 별을 터뜨리고, 끝나면 다 같이 뛰면서 판 전체에 별 폭죽과 별비가 내린다 */
+  const popTime = w => 200 + w * 240, finale = () => popTime(line.length - 1) + 420, SHOW = 7000;
+  function winUnder(ms) {               // 돌 밑에 남는 노란 별
+    line.forEach((at, w) => {
+      const t = Math.min(1, (ms - popTime(w)) / 320); if (t <= 0) return;
+      const k = 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2), sway = ms < SHOW ? Math.sin(ms / 260 + w) : 0;
+      bigStar(px(at), py(at), cell() * 0.5 * k * (1 + 0.05 * sway), 0.12 * sway);
+    });
+  }
+  function winHop(ms, w) {
+    const u = (ms - popTime(w)) / 400, v = (ms - finale()) / 440;
+    return cell() * (u > 0 && u < 1 ? 0.75 * Math.sin(u * Math.PI) : v > 0 && v < 3 ? 0.55 * Math.abs(Math.sin(v * Math.PI)) * (1 - v / 4) : 0);
+  }
+  function winOver(ms) {
+    if (ms > SHOW) return;
+    const c = cell(), f = ms - finale();
+    line.forEach((at, w) => {
+      const t = (ms - popTime(w)) / 850; if (t < 0 || t > 1) return;
+      cx.strokeStyle = "rgba(255,255,255," + 0.9 * (1 - t) + ")"; cx.lineWidth = c * 0.22 * (1 - t); cx.beginPath(); cx.arc(px(at), py(at), c * (0.5 + 1.9 * t), 0, 7); cx.stroke();
+      burst(px(at), py(at) - c * 0.3, t, 14, 2.6, 0.42);
+    });
+    if (f < 0) return;
+    for (let j = 0; j < 9; j++) burst(size * (0.12 + 0.76 * dice(j + 1)), size * (0.12 + 0.7 * dice(j + 40)), (f - j * 270) / 1100, 18, 3.6, 0.5);
+    for (let i = 0; i < 60; i++) {
+      const y = -c + (f - dice(i) * 2400) / 1000 * size * (0.3 + 0.2 * dice(i + 70)); if (y < -c * 0.9 || y > size + c) continue;
+      star(size * dice(i + 140) + Math.sin(ms / 400 + i) * c * 0.4, y, c * (0.16 + 0.2 * dice(i + 210)), SPARK[i % 6], ms / 500 + i);
+    }
   }
 
   function draw() {
@@ -205,17 +240,14 @@ var Omok = (function () {
     cx.drawImage(wood, 0, 0, size, size);
     const show = over() ? -1 : ghost >= 0 ? ghost : keys ? keyAt : -1;
     if (show >= 0) starRoad(show, calm ? 0 : now);
-    for (let i = 0; i < A; i++) if (bd[i]) {
-      const w = line ? line.indexOf(i) : -1, u = (ms - 150 - w * 110) / 420;     // 이긴 돌은 차례로 통통 뛴다
-      stone(i, bd[i], i === last ? 1.5 - 0.5 * t : 1, line && w < 0 ? 0.4 : 1, w >= 0 && u > 0 && u < 2 ? Math.abs(Math.sin(u * Math.PI)) * c * 0.45 * (u < 1 ? 1 : 0.5) : 0);
-    }
+    for (let i = 0; i < A; i++) if (bd[i] && !(line && line.indexOf(i) >= 0)) stone(i, bd[i], i === last ? 1.5 - 0.5 * t : 1, line ? 0.4 : 1, 0);
     if (show >= 0 && !bd[show]) stone(show, turn(), 1.5, 1, c * 0.12);
-    if (line) {
-      cx.strokeStyle = "#d63f2a"; cx.lineWidth = c * 0.14; cx.lineCap = "round"; cx.globalAlpha = 0.85; cx.beginPath();
-      cx.moveTo(px(line[0]), py(line[0])); cx.lineTo(px(line[line.length - 1]), py(line[line.length - 1])); cx.stroke(); cx.globalAlpha = 1;
-    } else if (last !== undefined) { cx.fillStyle = "#e5482f"; cx.beginPath(); cx.arc(px(last), py(last), c * 0.13, 0, 7); cx.fill(); }
-    if (last !== undefined && ms < (line ? 1100 : 650)) burst(last, ms, !!line);
-    if (ms < (line ? 2600 : 650) || (show >= 0 && !calm)) frame = requestAnimationFrame(draw);
+    if (line) { winUnder(ms); line.forEach((i, w) => stone(i, bd[i], i === last ? 1.5 - 0.5 * t : 1, 1, winHop(ms, w))); winOver(ms); }
+    else if (last !== undefined) {
+      cx.fillStyle = "#e5482f"; cx.beginPath(); cx.arc(px(last), py(last), c * 0.13, 0, 7); cx.fill();
+      burst(px(last), py(last), ms / 650, 10, 1.9, 0.3);
+    }
+    if (ms < (line ? SHOW + 100 : 650) || (show >= 0 && !calm)) frame = requestAnimationFrame(draw);
   }
 
   function hit(e) {                     // 누른 곳에서 가장 가까운 교차점, 판 밖이면 -1
@@ -257,14 +289,15 @@ var Omok = (function () {
     const p = turn(); bd[i] = p; S.moves.push(i); line = Omok.winLine(bd, i);
     if (line) S.wins[p]++;
     popAt = calm ? -1e9 : performance.now();
-    tick(); update(); return true;
+    tick(); if (line) fanfare(); update(); return true;
   }
   function takeBack() {
     if (!S.moves.length) return;
+    hush();
     const i = S.moves.pop(); if (line) S.wins[bd[i]] = Math.max(0, S.wins[bd[i]] - 1);
     bd[i] = 0; line = null; popAt = -1e9; update();
   }
-  function fresh() { bd.fill(0); S.moves = []; line = null; ghost = -1; finger = null; update(); }
+  function fresh() { hush(); bd.fill(0); S.moves = []; line = null; ghost = -1; finger = null; update(); }
 
   function update() {
     disarm(); draw();
@@ -295,7 +328,7 @@ var Omok = (function () {
   $("again").onclick = e => !S.moves.length || over() ? fresh() : sure(e.currentTarget, fresh);
   $("zero").onclick = e => sure(e.currentTarget, () => { S.wins = [0, 0, 0]; update(); });
   $("undo").onclick = takeBack;
-  $("sound").onclick = () => { S.sound = !S.sound; update(); tick(); };
+  $("sound").onclick = () => { S.sound = !S.sound; hush(); update(); tick(); };
 
   let ac = null;
   function tick() {                     // 나무에 돌 놓는 소리
@@ -305,6 +338,23 @@ var Omok = (function () {
       const n = Math.floor(ac.sampleRate * 0.06), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = (Math.random() * 0.5 + Math.sin(i * 2 * Math.PI * 900 / ac.sampleRate)) * Math.pow(1 - i / n, 6) * 0.35;
       const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start();
+    } catch (e) {}
+  }
+
+  let song = null;
+  function hush() { if (song) { try { song.disconnect(); } catch (e) {} song = null; } }
+  function fanfare() {                  // 별이 터질 때마다 한 음씩 올라가고 마지막에 화음
+    hush(); if (!S.sound || !ac) return;
+    try {
+      const out = song = ac.createGain(); out.gain.value = 0.22; out.connect(ac.destination);
+      const note = (hz, ms, len) => {
+        const o = ac.createOscillator(), g = ac.createGain(), at = ac.currentTime + ms / 1000;
+        o.type = "triangle"; o.frequency.value = hz; g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(1, at + 0.015); g.gain.exponentialRampToValueAtTime(0.001, at + len);
+        o.connect(g); g.connect(out); o.start(at); o.stop(at + len + 0.05);
+      };
+      const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
+      line.forEach((_, w) => note(scale[w], popTime(w), 0.35));
+      [523.25, 659.25, 783.99, 1046.5].forEach((hz, i) => note(hz, finale() + i * 45, 1.3));
     } catch (e) {}
   }
 
